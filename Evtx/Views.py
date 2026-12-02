@@ -228,7 +228,7 @@ def evtx_file_xml_view(file_header):
     Records are ordered by file_header.chunks(), and then by chunk.records()
 
     Args:
-      chunk (Evtx.FileHeader): the file header to render.
+      file_header (Evtx.FileHeader): the file header to render.
 
     Yields:
       tuple[str, Evtx.Record]: the rendered XML document and the raw record.
