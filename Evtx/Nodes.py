@@ -1548,7 +1548,10 @@ class WstringArrayTypeNode(VariantTypeNode):
         binary = self.binary()
         acc = []
         while len(binary) > 0:
-            match = re.search(b"((?:[^\x00].)+)", binary)
+            # match whole two-byte characters from the start, so that a character
+            # with a NUL low byte (such as U+4E00) or a newline high byte
+            # (such as U+0A95) does not end the string.
+            match = re.match(b"((?:(?!\x00\x00)..)+)", binary, re.DOTALL)
             if match:
                 frag = match.group()
                 acc.append("<string>")
@@ -1557,12 +1560,11 @@ class WstringArrayTypeNode(VariantTypeNode):
                 binary = binary[len(frag) + 2 :]
                 if len(binary) == 0:
                     break
-            frag = re.search(b"(\x00*)", binary).group()
-            if len(frag) % 2 == 0:
-                for _ in range(len(frag) // 2):
-                    acc.append("<string></string>\n")
-            else:
-                raise ParseException("Error parsing uneven substring of NULLs")
+            if len(binary) == 1:
+                raise ParseException("Error parsing string array with a stray trailing byte")
+            frag = re.match(b"((?:\x00\x00)*)", binary).group()
+            for _ in range(len(frag) // 2):
+                acc.append("<string></string>\n")
             binary = binary[len(frag) :]
         return "".join(acc)
 

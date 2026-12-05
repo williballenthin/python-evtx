@@ -34,3 +34,34 @@ def test_partial_element_raises():
 def test_unknown_type_raises_not_implemented():
     with pytest.raises(NotImplementedError):
         value(0x93, bytes(8))
+
+
+def wstrings(*strings):
+    return b"".join(s.encode("utf-16-le") + b"\x00\x00" for s in strings)
+
+
+def test_wstring_array():
+    node = value(0x81, wstrings("a", "", "bc"))
+    assert node.string() == "<string>a</string>\n<string></string>\n<string>bc</string>\n"
+
+
+def test_wstring_array_leading_empty_strings():
+    node = value(0x81, wstrings("", "", "a"))
+    assert node.string() == "<string></string>\n<string></string>\n<string>a</string>\n"
+
+
+def test_wstring_array_chars_with_zero_low_byte():
+    # U+4E00 and U+3000 are stored as 00 4E and 00 30, so their first byte is NUL
+    node = value(0x81, wstrings("\u4e00", "a\u4e00b", "\u3000x"))
+    assert node.string() == "<string>\u4e00</string>\n<string>a\u4e00b</string>\n<string>\u3000x</string>\n"
+
+
+def test_wstring_array_chars_with_newline_high_byte():
+    # U+0A95 is stored as 95 0A, so its second byte is a newline
+    node = value(0x81, wstrings("\u0a95\u0ab0", "b"))
+    assert node.string() == "<string>\u0a95\u0ab0</string>\n<string>b</string>\n"
+
+
+def test_wstring_array_odd_length_raises():
+    with pytest.raises(e_nodes.ParseException):
+        value(0x81, wstrings("a") + b"x").string()
