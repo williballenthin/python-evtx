@@ -52,7 +52,7 @@ def escape_attr(s):
     return esc
 
 
-def escape_value(s):
+def escape_value(s, in_attribute=False):
     """
     escape the given string such that it can be placed in an XML value location, like:
 
@@ -60,21 +60,27 @@ def escape_value(s):
           $value
         </foo>
 
+    or, when `in_attribute` is set, within a double-quoted attribute value, like:
+
+        <foo bar="$value">
+
     Args:
       s (str): the string to escape.
+      in_attribute (bool): also escape double quotes, so the value can't end the attribute.
 
     Returns:
       str: the escaped string.
     """
-    esc = xml.sax.saxutils.escape(s)
+    esc = xml.sax.saxutils.escape(s, {'"': "&quot;"} if in_attribute else {})
     esc = esc.encode("ascii", "xmlcharrefreplace").decode("ascii")
     esc = RESTRICTED_CHARS.sub("", esc)
     return esc
 
 
 # ref: https://www.w3.org/TR/xml/#NT-NameStartChar
-# but we are going to require a even stricter subset.
-NAME_PATTERN = re.compile(r"[a-zA-Z_][a-zA-Z_\-]*")
+# we accept a simpler superset (letters, digits, "_", "-", ".", ":") and match the whole name,
+# so a crafted name can never inject markup.
+NAME_PATTERN = re.compile(r"[^\W\d][\w.:\-]*")
 
 
 def validate_name(s):
@@ -87,7 +93,7 @@ def validate_name(s):
     Raises:
       RuntimeError: if the string is not suitable to be an XML name.
     """
-    if not NAME_PATTERN.match(s):
+    if not NAME_PATTERN.fullmatch(s):
         raise RuntimeError("invalid xml name: %s" % (s))
     return s
 
@@ -104,20 +110,18 @@ def render_root_node_with_subs(root_node, subs):
       str: the rendered XML document.
     """
 
-    def rec(node, acc):
+    def rec(node, acc, in_attribute=False):
         if isinstance(node, e_nodes.EndOfStreamNode):
             pass  # intended
         elif isinstance(node, e_nodes.OpenStartElementNode):
             acc.append("<")
-            acc.append(node.tag_name())
+            acc.append(validate_name(node.tag_name()))
             for child in node.children():
                 if isinstance(child, e_nodes.AttributeNode):
                     acc.append(" ")
                     acc.append(validate_name(child.attribute_name().string()))
                     acc.append('="')
-                    # TODO: should use xml.sax.saxutils.quoteattr here
-                    # but to do so, we'd need to ensure we're not double-quoting this value.
-                    rec(child.attribute_value(), acc)
+                    rec(child.attribute_value(), acc, in_attribute=True)
                     acc.append('"')
             acc.append(">")
             for child in node.children():
@@ -132,7 +136,7 @@ def render_root_node_with_subs(root_node, subs):
         elif isinstance(node, e_nodes.CloseElementNode):
             pass  # intended
         elif isinstance(node, e_nodes.ValueNode):
-            acc.append(escape_value(node.children()[0].string()))
+            acc.append(escape_value(node.children()[0].string(), in_attribute))
         elif isinstance(node, e_nodes.AttributeNode):
             pass  # intended
         elif isinstance(node, e_nodes.CDataSectionNode):
@@ -153,8 +157,10 @@ def render_root_node_with_subs(root_node, subs):
 
             if isinstance(sub, e_nodes.BXmlTypeNode):
                 sub = render_root_node(sub.root())
+                if in_attribute:
+                    sub = escape_value(sub, in_attribute)
             else:
-                sub = escape_value(sub.string())
+                sub = escape_value(sub.string(), in_attribute)
 
             acc.append(sub)
         elif isinstance(node, e_nodes.ConditionalSubstitutionNode):
@@ -162,8 +168,10 @@ def render_root_node_with_subs(root_node, subs):
 
             if isinstance(sub, e_nodes.BXmlTypeNode):
                 sub = render_root_node(sub.root())
+                if in_attribute:
+                    sub = escape_value(sub, in_attribute)
             else:
-                sub = escape_value(sub.string())
+                sub = escape_value(sub.string(), in_attribute)
 
             acc.append(sub)
         elif isinstance(node, e_nodes.StreamStartNode):
