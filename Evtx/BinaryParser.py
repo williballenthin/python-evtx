@@ -102,14 +102,22 @@ def dosdate(dosdate, dostime):
         return datetime.datetime.min
 
 
+FILETIME_EPOCH = datetime.datetime(1601, 1, 1, tzinfo=datetime.timezone.utc)
+
+
 def parse_filetime(qword):
     # see http://integriography.wordpress.com/2010/01/16/using-phython-to-parse-and-present-windows-64-bit-timestamps/
     if qword == 0:
         return datetime.datetime.min
 
+    # integer math: float seconds are off by 1us for most timestamps.
+    # ticks are 100ns; round to the microsecond, ties to even (as python-registry's parse_timestamp does).
+    us, rem = divmod(qword, 10)
+    us += rem > 5 or (rem == 5 and us % 2 == 1)
+
     try:
-        return datetime.datetime.fromtimestamp(float(qword) * 1e-7 - 11644473600, datetime.timezone.utc)
-    except (ValueError, OSError):
+        return FILETIME_EPOCH + datetime.timedelta(microseconds=us)
+    except (ValueError, OverflowError):
         return datetime.datetime.min
 
 
