@@ -1134,7 +1134,7 @@ class WstringTypeNode(VariantTypeNode):
         return self._length
 
     def string(self):
-        return self._string().rstrip("\x00")
+        return self._string().partition("\x00")[0]
 
 
 class StringTypeNode(VariantTypeNode):
