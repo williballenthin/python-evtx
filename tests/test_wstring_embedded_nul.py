@@ -16,3 +16,18 @@ def test_wstring_truncates_at_first_nul():
 
 def test_wstring_strips_trailing_nuls():
     assert _wstring_node("abc\x00\x00").string() == "abc"
+
+
+def test_wstring_embedded_nul_in_committed_evtx():
+    # tests/data/wstring_embedded_nul.evtx is issue_38.evtx with the Channel value
+    # "Security" patched to "Secu\x00ity" (same length) and the chunk CRC32s
+    # recomputed, so other EVTX parsers can be run on it for cross validation.
+    # Windows (and other parsers) report the value up to the first NUL: "Secu".
+    import os
+
+    from Evtx.Evtx import Evtx
+
+    path = os.path.join(os.path.dirname(__file__), "data", "wstring_embedded_nul.evtx")
+    with Evtx(path) as log:
+        record = next(log.records())
+        assert "<Channel>Secu</Channel>" in record.xml()
