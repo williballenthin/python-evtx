@@ -17,6 +17,8 @@
 #   limitations under the License.
 #
 #   Version v0.1.1
+import sys
+
 import Evtx.Evtx as evtx
 import Evtx.Views as e_views
 
@@ -31,9 +33,20 @@ def main():
     with evtx.Evtx(args.evtx) as log:
         print(e_views.XML_HEADER)
         print("<Events>")
+        failed = False
         for record in log.records():
-            print(record.xml())
+            # one bad record must not cost the user every record after it
+            try:
+                xml = record.xml()
+            except Exception as e:  # noqa: BLE001
+                failed = True
+                print(f"error: record {record.record_num()}: {e!r}", file=sys.stderr)
+            else:
+                print(xml)
         print("</Events>")
+
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
