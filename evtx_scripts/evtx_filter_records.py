@@ -3,7 +3,7 @@
 from lxml import etree
 
 from Evtx.Evtx import Evtx
-from Evtx.Views import evtx_file_xml_view
+from Evtx.Views import XML_HEADER, evtx_file_xml_view
 
 # import xml.etree.cElementTree as etree
 
@@ -12,7 +12,7 @@ def to_lxml(record_xml):
     """
     @type record: Record
     """
-    return etree.fromstring('<?xml version="1.0" encoding="utf-8" standalone="yes" ?>%s' % record_xml)
+    return etree.fromstring((XML_HEADER + record_xml).encode("utf-8"))
 
 
 def xml_records(filename):
@@ -55,7 +55,7 @@ def main():
             continue
         sys = get_child(node, "System")
         if args.eid == int(get_child(sys, "EventID").text):
-            print(etree.tostring(node, pretty_print=True))
+            print(etree.tostring(node, pretty_print=True).decode("ascii"))
 
 
 if __name__ == "__main__":
