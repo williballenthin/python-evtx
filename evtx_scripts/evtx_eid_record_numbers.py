@@ -1,9 +1,12 @@
 #!/usr/bin/env python
 
 import lxml.etree
-from evtx_filter_records import get_child
 
 import Evtx.Evtx as evtx
+
+
+def get_child(node, tag, ns="{http://schemas.microsoft.com/win/2004/08/events/event}"):
+    return node.find("%s%s" % (ns, tag))
 
 
 def main():
